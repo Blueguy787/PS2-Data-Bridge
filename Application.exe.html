@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SD2PSX Live Development Bridge</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:var(--font-mono,'Courier New',monospace);background-color:#ffffff;color:#000000}
+    .root{padding:1.5rem 0;max-width:900px;margin:0 auto}
+    .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
+    .title{font-size:15px;font-weight:500;letter-spacing:0.05em}
+    .subtitle{font-size:11px;color:#666;margin-top:2px;letter-spacing:0.08em}
+    .dot{width:8px;height:8px;border-radius:50%;background:#888780;display:inline-block;margin-right:6px;transition:background 0.3s}
+    .dot.live{background:#639922}
+    .dot.busy{background:#BA7517}
+    .dot.error{background:#E24B4A}
+    .status-row{display:flex;align-items:center;gap:6px;font-size:12px;color:#666}
+
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+    .card{background:#ffffff;border:0.5px solid #ccc;border-radius:8px;padding:1rem 1.25rem}
+    .card-full{grid-column:1/-1}
+    .card-label{font-size:10px;color:#666;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px}
+    .card-value{font-size:22px;font-weight:500}
+    .card-sub{font-size:11px;color:#666;margin-top:3px}
+
+    .connect-row{display:flex;gap:8px;align-items:stretch}
+    .btn{border:0.5px solid #999;border-radius:4px;padding:8px 16px;font-family:var(--font-mono);font-size:12px;font-weight:500;cursor:pointer;background:#ffffff;color:#000000;letter-spacing:0.05em;transition:background 0.15s,transform 0.1s}
+    .btn:hover{background:#f5f5f5}
+    .btn:active{transform:scale(0.98)}
+    .btn.primary{background:#000000;color:#ffffff;border-color:#000000}
+    .btn.primary:hover{opacity:0.85}
+    .btn.danger{border-color:#E24B4A;color:#E24B4A}
+    .btn.danger:hover{background:#FCEBEB}
+    .btn.success{border-color:#639922;color:#639922}
+    .btn.success:hover{background:#EAF3DE}
+    .btn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
+
+    .mode-toggle{display:flex;gap:6px;margin-bottom:12px}
+    .mode-btn{flex:1;padding:7px;font-family:var(--font-mono);font-size:11px;letter-spacing:0.06em;border:0.5px solid #ccc;border-radius:4px;cursor:pointer;background:#f5f5f5;color:#666;transition:all 0.15s}
+    .mode-btn.active{background:#000000;color:#ffffff;border-color:#000000}
+
+    .drop-zone{border:0.5px dashed #999;border-radius:8px;padding:2rem 1rem;text-align:center;cursor:pointer;transition:border-color 0.2s,background 0.2s;position:relative}
+    .drop-zone:hover,.drop-zone.over{border-color:#000000;background:#f5f5f5}
+    .drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer}
+    .drop-label{font-size:12px;color:#666;letter-spacing:0.05em}
+    .drop-filename{font-size:13px;font-weight:500;color:#000000;margin-top:4px}
+
+    .progress-wrap{margin-top:10px;display:none}
+    .progress-wrap.show{display:block}
+    .progress-bar-bg{height:3px;background:#f5f5f5;border-radius:2px;overflow:hidden}
+    .progress-bar-fill{height:100%;width:0%;background:#000000;border-radius:2px;transition:width 0.05s}
+    .progress-label{font-size:11px;color:#666;margin-top:4px;display:flex;justify-content:space-between}
+
+    .log-wrap{background:#f5f5f5;border-radius:4px;padding:10px 12px;max-height:140px;overflow-y:auto;font-size:11px;font-family:var(--font-mono)}
+    .log-line{padding:2px 0;border-bottom:0.5px solid #ccc;display:flex;gap:8px}
+    .log-line:last-child{border-bottom:none}
+    .log-ts{color:#666;min-width:56px;flex-shrink:0}
+    .log-msg{color:#000000}
+    .log-msg.ok{color:#639922}
+    .log-msg.err{color:#E24B4A}
+    .log-msg.warn{color:#BA7517}
+    .log-msg.info{color:#666}
+
+    .icon-svg {width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:inline-block;vertical-align:middle;margin-bottom:6px}
+  </style>
+</head>
+<body>
+
+<div class="root">
+  <div class="header">
+    <div>
+      <div class="title">SD2PSX  /  LIVE BRIDGE (PRODUCTION)</div>
+      <div class="subtitle">Hardware Direct Async Serial Interface</div>
+    </div>
+    <div class="status-row">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">disconnected</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card card-full">
+      <div class="card-label">Hardware Link</div>
+      <div class="connect-row">
+        <button class="btn primary" id="connectBtn" style="width:100%" onclick="toggleConnect()">PAIR & INITIALIZE PROTOCOL LINK</button>
+      </div>
+    </div>
+
+    <div class="card" id="statTransfers">
+      <div class="card-label">Transfers</div>
+      <div class="card-value" id="valTransfers">0</div>
+      <div class="card-sub">this session</div>
+    </div>
+    <div class="card" id="statSize">
+      <div class="card-label">Last transfer</div>
+      <div class="card-value" id="valSize">—</div>
+      <div class="card-sub" id="valSizeSub">waiting</div>
+    </div>
+  </div>
+
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="modePS1" onclick="setMode('PS1')">PS1  ·  128 KB</button>
+    <button class="mode-btn" id="modePS2" onclick="setMode('PS2')">PS2  ·  8 MB</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-label">Push to card</div>
+      <div class="drop-zone" id="dropZone" ondragover="onDragOver(event)" ondragleave="onDragLeave()" ondrop="onDrop(event)">
+        <input type="file" accept=".mcr,.ps2,.bin" onchange="onFileSelect(event)" />
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 3v12M9 6l3-3 3 3"/></svg>
+        <div class="drop-label" id="dropLabel">drop .mcr / .ps2 here</div>
+        <div class="drop-filename" id="dropFilename"></div>
+      </div>
+      <div class="progress-wrap" id="pushProgress">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="pushFill"></div></div>
+        <div class="progress-label"><span id="pushDone">0 KB</span><span id="pushTotal"></span></div>
+      </div>
+      <button class="btn success" id="pushBtn" style="width:100%;margin-top:10px" onclick="doPush()" disabled>PUSH LIVE</button>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Pull from card</div>
+      <div style="text-align:center;padding:1.5rem 0">
+        <svg class="icon-svg" style="width:28px;height:28px;" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 15V3M9 12l3 3 3-3"/></svg>
+        <div class="drop-label" style="margin-top:8px">save current card image</div>
+        <div class="drop-label" style="margin-top:4px" id="pullMode">PS1  ·  128 KB</div>
+      </div>
+      <div class="progress-wrap" id="pullProgress">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="pullFill"></div></div>
+        <div class="progress-label"><span id="pullDone">0 KB</span><span id="pullTotal"></span></div>
+      </div>
+      <button class="btn" id="pullBtn" style="width:100%;margin-top:10px" onclick="doPull()" disabled>PULL TO FILE</button>
+    </div>
+
+    <div class="card card-full">
+      <div class="card-label" style="margin-bottom:8px">Log</div>
+      <div class="log-wrap" id="logWrap"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Protocol constants matching usb_bridge.h
+const MAGIC      = 0x5D;
+const CMD_READ   = 0x01;
+const CMD_WRITE  = 0x02;
+const CMD_FLUSH  = 0x03;
+const CMD_STATUS = 0x04;
+
+const RSP_OK     = 0xA0;
+const RSP_ERR    = 0xA1;
+const RSP_BUSY   = 0xA2;
+
+const MAX_PAYLOAD = 512;
+
+var serialPort = null;
+var mode = 'PS1';
+var selectedFile = null;
+var transfers = 0;
+var readerLoopActive = false;
+var keepReading = true;
+
+// Shared packet processing arrays
+var incomingBuffer = new Uint8Array(0);
+var responseResolver = null;
+
+function ts(){var d=new Date();return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0')+':'+d.getSeconds().toString().padStart(2,'0')}
+
+function log(msg, cls){
+  var w=document.getElementById('logWrap');
+  var l=document.createElement('div');l.className='log-line';
+  l.innerHTML='<span class="log-ts">'+ts()+'</span><span class="log-msg '+(cls||'')+'">'+msg+'</span>';
+  w.appendChild(l);w.scrollTop=w.scrollHeight;
+}
+
+function setStatus(state){
+  var dot=document.getElementById('statusDot');
+  var txt=document.getElementById('statusText');
+  dot.className='dot';
+  if(state==='live'){dot.classList.add('live');txt.textContent='connected'}
+  else if(state==='busy'){dot.classList.add('busy');txt.textContent='card busy'}
+  else if(state==='error'){dot.classList.add('error');txt.textContent='error'}
+  else{txt.textContent='disconnected'}
+}
+
+function setMode(m){
+  mode=m;
+  document.getElementById('modePS1').classList.toggle('active',m==='PS1');
+  document.getElementById('modePS2').classList.toggle('active',m==='PS2');
+  document.getElementById('pullMode').textContent=m==='PS1'?'PS1  ·  128 KB':'PS2  ·  8 MB';
+}
+
+async function startReader() {
+  keepReading = true;
+  while (serialPort && serialPort.readable && keepReading) {
+    try {
+      const reader = serialPort.readable.getReader();
+      readerLoopActive = true;
+      while (keepReading) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && value.length > 0) {
+          // Append to our accumulation buffer
+          let tmp = new Uint8Array(incomingBuffer.length + value.length);
+          tmp.set(incomingBuffer);
+          tmp.set(value, incomingBuffer.length);
+          incomingBuffer = tmp;
+          
+          processIncomingData();
+        }
+      }
+      reader.releaseLock();
+    } catch (e) {
+      if(keepReading) {
+        log('Stream read pipeline error: ' + e.message, 'err');
+        break;
+      }
+    }
+  }
+  readerLoopActive = false;
+}
+
+function processIncomingData() {
+  // Protocol (device → host): [1B response][optional data for READ][1B xor-checksum]
+  while (incomingBuffer.length >= 2) {
+    const rsp = incomingBuffer[0];
+    let expectedLength = 2;
+    
+    if (rsp === RSP_OK && responseResolver && responseResolver.isRead) {
+      expectedLength = 2 + responseResolver.readLen;
+    }
+    
+    if (incomingBuffer.length < expectedLength) return; 
+    
+    const slice = incomingBuffer.slice(0, expectedLength);
+    incomingBuffer = incomingBuffer.slice(expectedLength);
+    
+    let calcXor = 0;
+    for (let i = 0; i < slice.length - 1; i++) calcXor ^= slice[i];
+    
+    if (calcXor !== slice[slice.length - 1]) {
+      log('Protocol Error: Checksum mismatch on device response packet.', 'err');
+      if (responseResolver) {
+        responseResolver.reject(new Error('Checksum mismatch'));
+        responseResolver = null;
+      }
+      continue;
+    }
+    
+    if (responseResolver) {
+      if (rsp === RSP_BUSY) {
+        responseResolver.resolve({ status: RSP_BUSY });
+      } else if (rsp === RSP_ERR) {
+        responseResolver.resolve({ status: RSP_ERR });
+      } else if (rsp === RSP_OK) {
+        const payload = responseResolver.isRead ? slice.slice(1, slice.length - 1) : null;
+        responseResolver.resolve({ status: RSP_OK, data: payload });
+      }
+      responseResolver = null;
+    }
+  }
+}
+
+function transact(cmd, address, dataArray = null) {
+  return new Promise((resolve, reject) => {
+    if (!serialPort || !serialPort.writable) return reject(new Error('Port closed'));
+    
+    const dataLen = dataArray ? dataArray.length : 0;
+    const packetSize = 7 + dataLen + 1;
+    const packet = new Uint8Array(packetSize);
+    
+    // Header format: [magic][cmd][addr BE (3B)][len BE (2B)]
+    packet[0] = MAGIC;
+    packet[1] = cmd;
+    packet[2] = (address >> 16) & 0xFF;
+    packet[3] = (address >> 8) & 0xFF;
+    packet[4] = address & 0xFF;
+    packet[5] = (dataLen >> 8) & 0xFF;
+    packet[6] = dataLen & 0xFF;
+    
+    if (dataArray) {
+      packet.set(dataArray, 7);
+    }
+    
+    // Compute Checksum
+    let xor = 0;
+    for (let i = 0; i < packetSize - 1; i++) xor ^= packet[i];
+    packet[packetSize - 1] = xor;
+    
+    responseResolver = {
+      resolve: resolve,
+      reject: reject,
+      isRead: (cmd === CMD_READ),
+      readLen: dataLen
+    };
+    
+    const writer = serialPort.writable.getWriter();
+    writer.write(packet).catch(err => {
+      responseResolver = null;
+      reject(err);
+    });
+    writer.releaseLock();
+  });
+}
+
+// Optimized collision handling specifically tailored for PS2 Slim active polling cycles
+async function writeWithRetry(address, dataArray) {
+  let attempts = 0;
+  const maxAttempts = 200; // Deep retry boundary to survive active console thrashes
+  
+  while (attempts < maxAttempts) {
+    const res = await transact(CMD_WRITE, address, dataArray);
+    if (res.status === RSP_OK) return;
+    if (res.status === RSP_BUSY) {
+      setStatus('busy');
+      attempts++;
+      // Yield thread loop for 10ms to let the console SIO burst clear cleanly
+      await new Promise(r => setTimeout(r, 10)); 
+      continue;
+    }
+    throw new Error('Device rejected transaction sequence');
+  }
+  throw new Error('Hardware contention lockout: PS2 console bus saturated the card channel.');
+}
+
+// Optimized read back-off handling for stable live runtime dumping
+async function readWithRetry(address, length) {
+  let attempts = 0;
+  const maxAttempts = 200;
+  
+  while (attempts < maxAttempts) {
+    const res = await transact(CMD_READ, address, new Uint8Array(length));
+    if (res.status === RSP_OK && res.data) return res.data;
+    if (res.status === RSP_BUSY) {
+      setStatus('busy');
+      attempts++;
+      await new Promise(r => setTimeout(r, 10));
+      continue;
+    }
+    throw new Error('Read command parsing interface error');
+  }
+  throw new Error('Hardware contention lockout: PS2 console bus saturated the card channel.');
+}
+
+async function toggleConnect(){
+  if(serialPort){
+    keepReading = false;
+    if(serialPort.readable) {
+      try { responseResolver = null; } catch(e){}
+    }
+    try { await serialPort.close(); } catch(e){}
+    serialPort = null;
+    setStatus('');
+    document.getElementById('connectBtn').textContent='PAIR & INITIALIZE PROTOCOL LINK';
+    document.getElementById('connectBtn').className='btn primary';
+    document.getElementById('pushBtn').disabled=true;
+    document.getElementById('pullBtn').disabled=true;
+    log('CDC Interface pipeline unmapped.','warn');
+  } else {
+    if (!("serial" in navigator)) {
+      log('Error: Web Serial API unavailable. Enable browser flags or use Chromium base.','err');
+      return;
+    }
+    try {
+      log('Binding USB CDC Serial handle...','info');
+      serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 115200 });
+      
+      incomingBuffer = new Uint8Array(0);
+      startReader();
+      
+      setStatus('live');
+      document.getElementById('connectBtn').textContent='CLOSE PROTOCOL DISCONNECT';
+      document.getElementById('connectBtn').className='btn danger';
+      document.getElementById('pushBtn').disabled=!selectedFile;
+      document.getElementById('pullBtn').disabled=false;
+      log('Protocol initialized with TinyUSB CDC layer. Channel open.','ok');
+    } catch(e) {
+      log('Channel claim rejected: ' + e.message, 'err');
+      serialPort = null;
+      setStatus('');
+    }
+  }
+}
+
+function onDragOver(e){e.preventDefault();document.getElementById('dropZone').classList.add('over')}
+function onDragLeave(){document.getElementById('dropZone').classList.remove('over')}
+function onDrop(e){
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('over');
+  var f=e.dataTransfer.files[0];
+  if(f)setFile(f);
+}
+function onFileSelect(e){var f=e.target.files[0];if(f)setFile(f)}
+function setFile(f){
+  selectedFile=f;
+  document.getElementById('dropLabel').textContent='ready to push';
+  document.getElementById('dropFilename').textContent=f.name;
+  document.getElementById('pushBtn').disabled=!serialPort;
+  log('File mapped to local buffer: '+f.name,'info');
+}
+
+function updateProgress(fillId, doneId, totalId, wrapId, doneBytes, totalBytes){
+  document.getElementById(wrapId).classList.add('show');
+  document.getElementById(totalId).textContent=Math.round(totalBytes/1024)+' KB';
+  document.getElementById(doneId).textContent=Math.round(doneBytes/1024)+' KB';
+  var pct=Math.round((doneBytes/totalBytes)*100);
+  document.getElementById(fillId).style.width=pct+'%';
+}
+
+async function doPush(){
+  if(!serialPort||!selectedFile)return;
+  setStatus('busy');
+  document.getElementById('pushBtn').disabled=true;
+  
+  try {
+    const buffer = await selectedFile.arrayBuffer();
+    const rawData = new Uint8Array(buffer);
+    const sizeLimit = mode === 'PS1' ? 128*1024 : 8192*1024;
+    
+    if (rawData.byteLength < sizeLimit) {
+      log(`Warning: Input file smaller than target block array size (${Math.round(sizeLimit/1024)} KB). Padding tail.`, 'warn');
+    }
+    
+    log(`Beginning stream synchronization block...`,'info');
+    
+    for (let addr = 0; addr < sizeLimit; addr += MAX_PAYLOAD) {
+      let chunk = new Uint8Array(MAX_PAYLOAD);
+      if (addr < rawData.byteLength) {
+        let end = Math.min(addr + MAX_PAYLOAD, rawData.byteLength);
+        chunk.set(rawData.slice(addr, end));
+      }
+      
+      await writeWithRetry(addr, chunk);
+      updateProgress('pushFill','pushDone','pushTotal','pushProgress', addr + MAX_PAYLOAD, sizeLimit);
+    }
+    
+    log('Synchronizing dirty tracking registry allocation maps...', 'info');
+    await transact(CMD_FLUSH, 0);
+    
+    transfers++;
+    document.getElementById('valTransfers').textContent=transfers;
+    document.getElementById('valSize').textContent=Math.round(sizeLimit/1024)+' KB';
+    document.getElementById('valSizeSub').textContent='flushed  ·  '+ts();
+    log('✓ Direct flash mirror execution synchronized successfully.','ok');
+  } catch(e) {
+    log('Transaction fatal failure: ' + e.message, 'err');
+    setStatus('error');
+  } finally {
+    if(serialPort) setStatus('live');
+    document.getElementById('pushBtn').disabled=false;
+    setTimeout(function(){document.getElementById('pushProgress').classList.remove('show')},2000);
+  }
+}
+
+async function doPull(){
+  if(!serialPort)return;
+  setStatus('busy');
+  document.getElementById('pullBtn').disabled=true;
+  
+  const sizeLimit = mode === 'PS1' ? 128*1024 : 8192*1024;
+  log(`Requesting complete binary allocation pull (${Math.round(sizeLimit/1024)} KB)...`,'info');
+  
+  try {
+    let outBuffer = new Uint8Array(sizeLimit);
+    
+    for (let addr = 0; addr < sizeLimit; addr += MAX_PAYLOAD) {
+      const data = await readWithRetry(addr, MAX_PAYLOAD);
+      outBuffer.set(data, addr);
+      updateProgress('pullFill','pullDone','pullTotal','pullProgress', addr + MAX_PAYLOAD, sizeLimit);
+    }
+    
+    const blob = new Blob([outBuffer], { type: "application/octet-stream" });
+    const fileUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = fileUrl;
+    link.download = `card_dump_${ts().replace(/:/g,'')}.${mode==='PS1'?'mcr':'ps2'}`;
+    link.click();
+    URL.revokeObjectURL(fileUrl);
+    
+    transfers++;
+    document.getElementById('valTransfers').textContent=transfers;
+    document.getElementById('valSize').textContent=Math.round(sizeLimit/1024)+' KB';
+    document.getElementById('valSizeSub').textContent='pulled  ·  '+ts();
+    log('✓ Channel block export completed.', 'ok');
+  } catch(e) {
+    log('Pull process failed: ' + e.message, 'err');
+    setStatus('error');
+  } finally {
+    if(serialPort) setStatus('live');
+    document.getElementById('pullBtn').disabled=false;
+    setTimeout(function(){document.getElementById('pullProgress').classList.remove('show')},2000);
+  }
+}
+
+log('Bridge offline execution engine loaded. Select interface channel.','info');
+</script>
+</body>
+</html>
